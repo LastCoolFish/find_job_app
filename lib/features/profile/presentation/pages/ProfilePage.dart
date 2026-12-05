@@ -72,9 +72,11 @@ class _ProfilePageState extends State<ProfilePage> {
   void _retry() => setState(() => _future = _load());
 
   void _openSettings() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(onSignOut: widget.onExitPreview),
+      ),
+    );
   }
 
   @override

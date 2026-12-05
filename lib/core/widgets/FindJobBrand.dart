@@ -8,14 +8,9 @@ class FindJobBrand extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      CircleAvatar(
-        radius: 17,
-        backgroundColor: AppColors.secondary,
-        child: Icon(
-          Icons.arrow_upward_rounded,
-          size: 19,
-          color: AppColors.primary,
-        ),
+      const SizedBox.square(
+        dimension: 34,
+        child: CustomPaint(painter: _FindJobMarkPainter()),
       ),
       const SizedBox(width: 9),
       Text(
@@ -28,6 +23,52 @@ class FindJobBrand extends StatelessWidget {
       ),
     ],
   );
+}
+
+class _FindJobMarkPainter extends CustomPainter {
+  const _FindJobMarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 80, size.height / 80);
+    final paint = Paint()..color = AppColors.primary;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(0, 0, 80, 80),
+        const Radius.circular(18),
+      ),
+      paint,
+    );
+
+    final arches = Path()
+      ..moveTo(16, 63)
+      ..lineTo(16, 38)
+      ..arcToPoint(const Offset(64, 38), radius: const Radius.circular(24))
+      ..lineTo(64, 63)
+      ..moveTo(28, 63)
+      ..lineTo(28, 49)
+      ..arcToPoint(const Offset(52, 49), radius: const Radius.circular(12))
+      ..lineTo(52, 63);
+    canvas.drawPath(
+      arches,
+      paint
+        ..color = AppColors.tertiary
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6.5,
+    );
+    canvas.drawCircle(
+      const Offset(49, 29),
+      4,
+      paint
+        ..color = AppColors.secondary
+        ..style = PaintingStyle.fill,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_FindJobMarkPainter oldDelegate) => false;
 }
 
 TextStyle findJobHeadline(BuildContext context, double size) =>

@@ -1,8 +1,11 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:find_job_app/app/FindJobApp.dart';
 import 'package:find_job_app/app/MainShell.dart';
 import 'package:find_job_app/core/di/InjectionContainer.dart';
+import 'package:find_job_app/core/network/ApiClient.dart';
+import 'package:find_job_app/features/auth/domain/repositories/AuthRepository.dart';
 import 'package:find_job_app/core/utils/Result.dart';
 import 'package:find_job_app/features/analytics/domain/entities/EventTarget.dart';
 import 'package:find_job_app/features/analytics/domain/entities/SkillDemandEntity.dart';
@@ -30,6 +33,32 @@ void main() {
       sl.registerSingleton<OrdersRepository>(_Orders());
       sl.registerSingleton<AnalyticsRepository>(_Analytics());
       sl.registerSingleton<ProfileRepository>(_Profile());
+      final auth = _Auth();
+      final apiClient = ApiClient.create();
+      apiClient.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.method == 'POST' && options.path == '/users') {
+              handler.resolve(
+                Response<void>(requestOptions: options, statusCode: 201),
+              );
+            } else if (options.path == '/auth/me' && auth.email != null) {
+              handler.resolve(
+                Response<Map<String, dynamic>>(
+                  requestOptions: options,
+                  data: {'id': 1, 'email': auth.email},
+                  statusCode: 200,
+                ),
+              );
+            } else {
+              handler.reject(DioException(requestOptions: options));
+            }
+          },
+        ),
+      );
+      addTearDown(() => apiClient.dio.close());
+      sl.registerSingleton<AuthRepository>(auth);
+      sl.registerSingleton<ApiClient>(apiClient);
 
       await tester.pumpWidget(const FindJobApp());
       expect(find.text('Открываем FindJob'), findsOneWidget);
@@ -92,10 +121,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('startup@example.com'), findsOneWidget);
       expect(find.text('dev-profile'), findsOneWidget);
-      await tester.tap(find.text('Выйти из аккаунта'));
+      await tester.tap(find.byTooltip('Настройки'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Войти или зарегистрироваться'));
+      await tester.tap(find.widgetWithText(ListTile, 'Выйти из аккаунта'));
       await tester.pumpAndSettle();
+      expect(auth.email, isNull);
+      expect(find.byType(MainShell, skipOffstage: false), findsNothing);
+      expect(
+        Navigator.of(tester.element(find.text('Войти'))).canPop(),
+        isFalse,
+      );
       final shortSwipe = await tester.startGesture(
         tester.getCenter(find.text('Создать аккаунт')),
       );
@@ -124,13 +159,14 @@ void main() {
       await tester.enterText(find.byType(TextFormField).last, 'testpass123');
       await tester.tap(find.widgetWithText(FilledButton, 'Создать аккаунт'));
       await tester.pumpAndSettle();
-      expect(find.text('Режим просмотра'), findsOneWidget);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Профиль'));
+      await tester.pumpAndSettle();
+      expect(find.text('Вы вошли в аккаунт'), findsOneWidget);
       await tester.tap(find.text('Выйти из аккаунта'));
       await tester.pumpAndSettle();
-      expect(find.text('Войти или зарегистрироваться'), findsOneWidget);
+      expect(auth.email, isNull);
+      expect(find.byType(MainShell, skipOffstage: false), findsNothing);
 
-      await tester.tap(find.text('Войти или зарегистрироваться'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Войти'));
       await tester.pumpAndSettle();
       expect(find.text('С возвращением!'), findsOneWidget);
@@ -144,6 +180,8 @@ void main() {
       expect(find.byTooltip('Скрыть пароль'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Войти'));
       await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Профиль'));
+      await tester.pumpAndSettle();
       expect(find.text('name@example.com'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -154,6 +192,23 @@ void main() {
 abstract class _UnusedCalls {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Auth extends _UnusedCalls implements AuthRepository {
+  String? email;
+
+  @override
+  Future<String?> accessToken() async => email == null ? null : 'test-token';
+
+  @override
+  Future<void> login(String email, String password) async {
+    this.email = email;
+  }
+
+  @override
+  Future<void> logout() async {
+    email = null;
+  }
 }
 
 class _Vacancies extends _UnusedCalls implements VacanciesRepository {

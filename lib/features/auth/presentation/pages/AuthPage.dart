@@ -169,9 +169,28 @@ class _AuthPageState extends State<AuthPage>
                     const Divider(),
                     Row(
                       children: [
-                        const Expanded(child: Text('Уже есть аккаунт?')),
-                        TextButton(
+                        Expanded(
+                          child: Text(
+                            'Уже есть аккаунт?',
+                            style: TextStyle(color: AppColors.muted),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(
                           onPressed: () => _openForm(context, register: false),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.secondary,
+                            foregroundColor: AppColors.primary,
+                            minimumSize: const Size(64, 34),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
                           child: const Text('Войти'),
                         ),
                       ],
@@ -231,9 +250,8 @@ class _AccountFormState extends State<_AccountForm> {
     var registered = false;
     try {
       if (widget.register) {
-        await AuthRemoteDataSource(
-          sl<ApiClient>(),
-        ).register(email: email, password: _password.text);
+        await AuthRemoteDataSource(sl<ApiClient>())
+            .register(email: email, password: _password.text);
         registered = true;
       }
       await sl<AuthRepository>().login(email, _password.text);
@@ -261,9 +279,8 @@ class _AccountFormState extends State<_AccountForm> {
           : error.response?.statusCode == 403
           ? 'Аккаунт заблокирован.'
           : 'Не удалось выполнить запрос. Проверьте данные и соединение.';
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
       if (registered) Navigator.of(context).pop();
     } catch (_) {
       if (mounted)
@@ -282,12 +299,7 @@ class _AccountFormState extends State<_AccountForm> {
     final register = widget.register;
     return Scaffold(
       backgroundColor: AppColors.secondary,
-      appBar: AppBar(
-        backgroundColor: AppColors.secondary,
-        actions: const [
-          Padding(padding: EdgeInsets.only(right: 24), child: FindJobBrand()),
-        ],
-      ),
+      appBar: AppBar(backgroundColor: AppColors.secondary),
       body: SafeArea(
         top: false,
         child: Center(
@@ -339,12 +351,11 @@ class _AccountFormState extends State<_AccountForm> {
                             register ? 'Регистрация' : 'Вход в аккаунт',
                             style: register
                                 ? findJobHeadline(context, 40)
-                                : Theme.of(
-                                    context,
-                                  ).textTheme.titleLarge?.copyWith(
-                                    fontSize: 27,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                : Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(
+                                        fontSize: 27,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                           ),
                           if (register) ...[
                             const SizedBox(height: 12),
@@ -366,9 +377,8 @@ class _AccountFormState extends State<_AccountForm> {
                               if (email.isEmpty) {
                                 return 'Введи электронную почту';
                               }
-                              if (!RegExp(
-                                r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                              ).hasMatch(email)) {
+                              if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                  .hasMatch(email)) {
                                 return 'Проверь адрес электронной почты';
                               }
                               return null;
@@ -426,7 +436,6 @@ class _AccountFormState extends State<_AccountForm> {
                                   : 'Войти',
                             ),
                           ),
-                          const SizedBox(height: 12),
                         ],
                       ),
                     ),
