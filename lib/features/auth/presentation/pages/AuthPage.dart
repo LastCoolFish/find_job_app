@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 import 'package:find_job_app/app/AuthNavigation.dart';
@@ -9,6 +11,7 @@ import 'package:find_job_app/features/auth/data/datasources/AuthRemoteDataSource
 import 'package:find_job_app/core/theme/AppColors.dart';
 import 'package:find_job_app/core/widgets/FindJobArches.dart';
 import 'package:find_job_app/core/widgets/FindJobBrand.dart';
+import 'package:find_job_app/features/notifications/data/PushRegistrationService.dart';
 
 class AuthPage extends StatefulWidget {
   const AuthPage({super.key, this.onComplete});
@@ -243,6 +246,7 @@ class _AccountFormState extends State<_AccountForm> {
       );
       EnvConfig.currentUserId = response.data!['id'] as int;
       resetLoginRedirect();
+      unawaited(sl<PushRegistrationService>().registerAfterLogin());
       if (!mounted) return;
       final complete = widget.onComplete;
       if (complete == null) {
