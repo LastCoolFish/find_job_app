@@ -15,6 +15,7 @@ import 'package:find_job_app/core/widgets/Tag.dart';
 import 'package:find_job_app/features/profile/domain/entities/ProfileEntity.dart';
 import 'package:find_job_app/features/profile/domain/entities/UserEntity.dart';
 import 'package:find_job_app/features/profile/domain/repositories/ProfileRepository.dart';
+import 'package:find_job_app/features/profile/presentation/pages/EditProfilePage.dart';
 import 'package:find_job_app/features/settings/presentation/pages/SettingsPage.dart';
 import 'package:find_job_app/features/vacancies/presentation/widgets/VacancyCard.dart';
 import 'package:find_job_app/features/profile/presentation/widgets/SkillsSheet.dart';
@@ -70,6 +71,22 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _retry() => setState(() => _future = _load());
+
+  Future<void> _editProfile(ProfileEntity profile, UserEntity user) async {
+    final updated = await Navigator.of(context).push(
+      MaterialPageRoute<ProfileEntity>(
+        builder: (_) =>
+            EditProfilePage(profile: profile, repository: _repository),
+      ),
+    );
+    if (!mounted || updated == null) return;
+    setState(() {
+      _future = Future.value(Success((profile: updated, user: user)));
+    });
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Профиль обновлён')));
+  }
 
   void _openSettings() {
     Navigator.of(context).push(
@@ -180,6 +197,12 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'Редактировать профиль',
+                onPressed: () => _editProfile(profile, user),
+                icon: const Icon(Symbols.edit),
               ),
             ],
           ),

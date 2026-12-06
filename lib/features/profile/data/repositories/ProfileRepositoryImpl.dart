@@ -3,6 +3,7 @@ import 'package:find_job_app/core/error/Failures.dart';
 import 'package:find_job_app/core/utils/Result.dart';
 import 'package:find_job_app/features/profile/data/datasources/ProfileRemoteDataSource.dart';
 import 'package:find_job_app/features/profile/domain/entities/ProfileEntity.dart';
+import 'package:find_job_app/features/profile/domain/entities/ProfileUpdate.dart';
 import 'package:find_job_app/features/profile/domain/entities/UserEntity.dart';
 import 'package:find_job_app/features/profile/domain/repositories/ProfileRepository.dart';
 import 'package:find_job_app/features/vacancies/domain/entities/SkillEntity.dart';
@@ -15,6 +16,12 @@ class ProfileRepositoryImpl implements ProfileRepository {
   @override
   Future<Result<ProfileEntity>> getProfileByUser(int userId) =>
       _guard(() => remoteDataSource.getProfileByUser(userId));
+
+  @override
+  Future<Result<ProfileEntity>> updateProfile(
+    int profileId,
+    ProfileUpdate update,
+  ) => _guard(() => remoteDataSource.updateProfile(profileId, update));
 
   @override
   Future<Result<UserEntity>> getUser(int userId) =>
