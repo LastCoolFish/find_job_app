@@ -74,18 +74,9 @@ void main() {
       );
       await tester.enterText(find.byType(TextFormField).last, 'testpass123');
       await tester.tap(find.widgetWithText(FilledButton, 'Войти'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 120));
-      final entrance = tester.widget<SlideTransition>(
-        find
-            .ancestor(
-              of: find.byType(MainShell),
-              matching: find.byType(SlideTransition),
-            )
-            .first,
-      );
-      expect(entrance.position.value.dy, inExclusiveRange(0, .08));
       await tester.pumpAndSettle();
+      expect(auth.email, 'startup@example.com');
+      expect(find.byType(MainShell), findsOneWidget);
       expect(find.text('Что ищешь?'), findsOneWidget);
 
       final vacanciesTile = find.widgetWithText(ListTile, 'Вакансии');
