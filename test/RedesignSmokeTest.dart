@@ -6,6 +6,7 @@ import 'package:find_job_app/app/MainShell.dart';
 import 'package:find_job_app/core/di/InjectionContainer.dart';
 import 'package:find_job_app/core/network/ApiClient.dart';
 import 'package:find_job_app/features/auth/domain/repositories/AuthRepository.dart';
+import 'package:find_job_app/features/notifications/data/PushRegistrationService.dart';
 import 'package:find_job_app/core/utils/Result.dart';
 import 'package:find_job_app/features/analytics/domain/entities/EventTarget.dart';
 import 'package:find_job_app/features/analytics/domain/entities/SkillDemandEntity.dart';
@@ -59,6 +60,7 @@ void main() {
       addTearDown(() => apiClient.dio.close());
       sl.registerSingleton<AuthRepository>(auth);
       sl.registerSingleton<ApiClient>(apiClient);
+      sl.registerSingleton<PushRegistrationService>(_PushRegistration());
 
       await tester.pumpWidget(const FindJobApp());
       expect(find.text('Открываем FindJob'), findsOneWidget);
@@ -186,6 +188,11 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+class _PushRegistration implements PushRegistrationService {
+  @override
+  Future<void> registerAfterLogin() async {}
 }
 
 // This test only implements repository calls made by the tab flow.
