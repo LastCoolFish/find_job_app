@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import 'package:find_job_app/core/widgets/FindJobBrand.dart';
 import 'package:find_job_app/features/auth/presentation/pages/ConfirmRegistrationEmailPage.dart';
 import 'package:find_job_app/features/auth/presentation/widgets/AuthFormScaffold.dart';
 import 'package:find_job_app/features/auth/presentation/widgets/RegistrationFormScaffold.dart';
+import 'package:find_job_app/features/notifications/data/PushRegistrationService.dart';
 import 'package:find_job_app/features/profile/presentation/pages/ProfileOnboardingPage.dart';
 
 class AuthPage extends StatefulWidget {
@@ -308,6 +310,7 @@ class _AccountFormState extends State<_AccountForm> {
       );
       EnvConfig.currentUserId = response.data!['id'] as int;
       resetLoginRedirect();
+      unawaited(sl<PushRegistrationService>().registerAfterLogin());
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       if (registered) {
         final userId = EnvConfig.currentUserId;

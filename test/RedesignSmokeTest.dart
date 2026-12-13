@@ -12,6 +12,7 @@ import 'package:find_job_app/core/error/Failures.dart';
 import 'package:find_job_app/features/auth/data/datasources/AuthRemoteDataSource.dart';
 import 'package:find_job_app/features/auth/domain/repositories/AuthRepository.dart';
 import 'package:find_job_app/features/auth/presentation/pages/ConfirmRegistrationEmailPage.dart';
+import 'package:find_job_app/features/notifications/data/PushRegistrationService.dart';
 import 'package:find_job_app/core/utils/Result.dart';
 import 'package:find_job_app/features/analytics/domain/entities/EventTarget.dart';
 import 'package:find_job_app/features/analytics/domain/entities/SkillDemandEntity.dart';
@@ -109,6 +110,7 @@ void main() {
       final profiles = _Profile();
       sl.registerSingleton<ProfileRepository>(profiles);
       final auth = _Auth();
+      final pushRegistration = _PushRegistration();
       final apiClient = ApiClient.create();
       const registrationEmail =
           'confirmation.test.with.a.long.address@example.com';
@@ -182,6 +184,7 @@ void main() {
       addTearDown(() => apiClient.dio.close());
       sl.registerSingleton<AuthRepository>(auth);
       sl.registerSingleton<ApiClient>(apiClient);
+      sl.registerSingleton<PushRegistrationService>(pushRegistration);
 
       await tester.pumpWidget(const FindJobApp());
       expect(find.text('Открываем FindJob'), findsOneWidget);
@@ -197,6 +200,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Войти'));
       await tester.pumpAndSettle();
       expect(auth.email, 'startup@example.com');
+      expect(pushRegistration.calls, 1);
       expect(find.byType(MainShell), findsOneWidget);
       expect(find.text('Что ищешь?'), findsOneWidget);
 
@@ -357,6 +361,7 @@ void main() {
       expect(find.text('Это'), findsOneWidget);
       await tester.pumpAndSettle();
       expect(registrationAttempts, 2);
+      expect(pushRegistration.calls, 2);
       expect(find.textContaining('Я твой помощник'), findsOneWidget);
       await tester.tap(find.text('Начнём'));
       await tester.pumpAndSettle();
@@ -423,6 +428,15 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+class _PushRegistration implements PushRegistrationService {
+  var calls = 0;
+
+  @override
+  Future<void> registerAfterLogin() async {
+    calls++;
+  }
 }
 
 // This test only implements repository calls made by the tab flow.

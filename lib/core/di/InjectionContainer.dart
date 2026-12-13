@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:find_job_app/core/config/EnvConfig.dart';
 import 'package:find_job_app/core/network/AuthInterceptor.dart';
+import 'package:find_job_app/core/utils/InstallationIdStore.dart';
+import 'package:find_job_app/features/notifications/data/PushRegistrationService.dart';
 import 'package:find_job_app/app/AuthNavigation.dart';
 import 'package:find_job_app/features/auth/domain/repositories/AuthRepository.dart';
 import 'package:find_job_app/features/auth/data/repositories/AuthRepositoryImpl.dart';
@@ -25,6 +27,9 @@ final sl = GetIt.instance;
 /// Registers every dependency for the app. Call once from main() before runApp.
 void setupDependencies() {
   // Core
+  sl.registerLazySingleton<InstallationIdStore>(
+    () => InstallationIdStore(const FlutterSecureStorage()),
+  );
   sl.registerLazySingleton<AuthRepository>(
     () => AuthRepositoryImpl(
       Dio(
@@ -55,6 +60,11 @@ void setupDependencies() {
     );
     return client;
   });
+
+  // Notifications feature
+  sl.registerLazySingleton<PushRegistrationService>(
+    () => PushRegistrationService(sl(), sl(), sl()),
+  );
 
   // Vacancies feature
   sl.registerLazySingleton<VacanciesRemoteDataSource>(
