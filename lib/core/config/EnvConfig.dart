@@ -1,7 +1,7 @@
 class EnvConfig {
   EnvConfig._();
 
-  static String baseUrl = "http://localhost:8000";
+  static String baseUrl = "http://2.56.246.165:8000";
 
   /// There is no login yet, so the profile tab shows this user.
   static int currentUserId = 0;
