@@ -53,6 +53,12 @@ class _ProfilePageState extends State<ProfilePage> {
     _future = _load();
   }
 
+  @override
+  void didUpdateWidget(covariant ProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.previewEmail != oldWidget.previewEmail) _future = _load();
+  }
+
   Future<Result<_ProfileData>> _load() async {
     final userId = EnvConfig.currentUserId;
     // Both requests run at the same time.
@@ -224,6 +230,11 @@ class _ProfilePageState extends State<ProfilePage> {
                 label: 'Формат работы',
                 value: profile.desiredFormat,
               ),
+              InfoRow(
+                icon: Symbols.schedule,
+                label: 'График',
+                value: profile.desiredSchedule?.label,
+              ),
               InfoRow(icon: Symbols.stacks, label: 'Грейд', value: gradeLabel),
             ],
           ),
@@ -283,6 +294,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     name: profile.name,
                     desiredSalary: profile.desiredSalary,
                     desiredFormat: profile.desiredFormat,
+                    desiredSchedule: profile.desiredSchedule,
                     desiredGrade: profile.desiredGrade,
                     skills: skills,
                   );

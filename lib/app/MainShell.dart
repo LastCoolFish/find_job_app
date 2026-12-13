@@ -3,8 +3,7 @@ import 'package:find_job_app/core/config/EnvConfig.dart';
 import 'package:find_job_app/core/di/InjectionContainer.dart';
 import 'package:find_job_app/features/auth/domain/repositories/AuthRepository.dart';
 import 'package:find_job_app/app/AuthNavigation.dart';
-import 'package:material_symbols_icons/symbols.dart';
-import 'package:find_job_app/core/theme/AppColors.dart';
+import 'package:find_job_app/app/FindJobNavigationBar.dart';
 import 'package:find_job_app/features/auth/presentation/pages/AuthPage.dart';
 import 'package:find_job_app/features/home/presentation/pages/HomePage.dart';
 import 'package:find_job_app/features/orders/presentation/pages/OrdersPage.dart';
@@ -56,6 +55,14 @@ class _MainShellState extends State<MainShell>
     if (mounted && email != null) setState(() => _previewEmail = email);
   }
 
+  void _openAssistant() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('ИИ-помощник пока недоступен.')),
+      );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: FadeTransition(
@@ -87,53 +94,10 @@ class _MainShellState extends State<MainShell>
         ],
       ),
     ),
-    bottomNavigationBar: SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(15, 0, 15, 12),
-      child: Align(
-        heightFactor: 1,
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 490),
-          child: Material(
-            color: AppColors.card,
-            elevation: 4,
-            shadowColor: AppColors.primary.withValues(alpha: .20),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(25),
-              side: BorderSide(color: AppColors.border),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: MediaQuery.removePadding(
-              context: context,
-              removeBottom: true,
-              child: NavigationBar(
-                height: 72,
-                selectedIndex: _index,
-                onDestinationSelected: _selectTab,
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Symbols.home),
-                    label: 'Главная',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Symbols.work),
-                    label: 'Вакансии',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Symbols.assignment),
-                    label: 'Заказы',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Symbols.person),
-                    label: 'Профиль',
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    bottomNavigationBar: FindJobNavigationBar(
+      selectedIndex: _index,
+      onDestinationSelected: _selectTab,
+      onAssistantPressed: _openAssistant,
     ),
   );
 }

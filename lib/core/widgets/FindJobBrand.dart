@@ -2,26 +2,37 @@ import 'package:flutter/material.dart';
 import 'package:find_job_app/core/theme/AppColors.dart';
 
 class FindJobBrand extends StatelessWidget {
-  const FindJobBrand({super.key});
+  const FindJobBrand({super.key, this.showMark = true});
+
+  final bool showMark;
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      const SizedBox.square(
-        dimension: 34,
-        child: CustomPaint(painter: _FindJobMarkPainter()),
-      ),
-      const SizedBox(width: 9),
+      if (showMark) ...[const FindJobBrandMark(), const SizedBox(width: 9)],
       Text(
         'FindJob',
         style: TextStyle(
           color: AppColors.primary,
-          fontSize: 22,
+          fontSize: showMark ? 22 : 19,
           fontWeight: FontWeight.w700,
+          letterSpacing: showMark ? null : 0,
         ),
       ),
     ],
+  );
+}
+
+class FindJobBrandMark extends StatelessWidget {
+  const FindJobBrandMark({super.key, this.size = 34});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: const CustomPaint(painter: _FindJobMarkPainter()),
   );
 }
 

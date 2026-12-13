@@ -7,6 +7,7 @@ import 'package:find_job_app/core/widgets/InitialsAvatar.dart';
 import 'package:find_job_app/core/widgets/SectionCard.dart';
 import 'package:find_job_app/features/profile/domain/entities/ProfileEntity.dart';
 import 'package:find_job_app/features/profile/domain/entities/ProfileUpdate.dart';
+import 'package:find_job_app/features/profile/domain/entities/WorkPreferences.dart';
 import 'package:find_job_app/features/profile/domain/repositories/ProfileRepository.dart';
 import 'package:find_job_app/features/vacancies/presentation/widgets/VacancyCard.dart';
 
@@ -25,7 +26,6 @@ class EditProfilePage extends StatefulWidget {
 }
 
 class _EditProfilePageState extends State<EditProfilePage> {
-  static const _formats = ['Удалённо', 'Гибрид', 'В офисе'];
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.profile.name);
   late final _username = TextEditingController(text: widget.profile.username);
@@ -33,6 +33,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     text: widget.profile.desiredSalary?.toString(),
   );
   late String _format = widget.profile.desiredFormat ?? '';
+  late WorkSchedule? _schedule = widget.profile.desiredSchedule;
   late int? _grade = widget.profile.desiredGrade;
   bool _saving = false;
   bool _validate = false;
@@ -66,6 +67,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         name: name.isEmpty ? null : name,
         desiredSalary: int.tryParse(_salary.text),
         desiredFormat: _format.isEmpty ? null : _format,
+        desiredSchedule: _schedule,
         desiredGrade: _grade,
       ),
     );
@@ -209,18 +211,43 @@ class _EditProfilePageState extends State<EditProfilePage> {
                                 value: '',
                                 child: Text('Не указан'),
                               ),
-                              for (final format in _formats)
+                              for (final format in profileWorkFormats)
                                 DropdownMenuItem(
                                   value: format,
                                   child: Text(format),
                                 ),
                               if (savedFormat != null &&
                                   savedFormat.isNotEmpty &&
-                                  !_formats.contains(savedFormat))
+                                  !profileWorkFormats.contains(savedFormat))
                                 DropdownMenuItem(
                                   value: savedFormat,
                                   child: Text(
                                     savedFormat,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<WorkSchedule>(
+                            initialValue: _schedule,
+                            isExpanded: true,
+                            hint: const Text('Не указан'),
+                            decoration: const InputDecoration(
+                              labelText: 'График',
+                            ),
+                            onChanged: _saving
+                                ? null
+                                : (value) => _schedule = value,
+                            items: [
+                              const DropdownMenuItem<WorkSchedule>(
+                                child: Text('Не указан'),
+                              ),
+                              for (final schedule in WorkSchedule.values)
+                                DropdownMenuItem(
+                                  value: schedule,
+                                  child: Text(
+                                    schedule.label,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),

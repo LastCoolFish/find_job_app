@@ -12,6 +12,7 @@ import 'package:find_job_app/features/analytics/domain/entities/SkillDemandEntit
 import 'package:find_job_app/features/analytics/domain/repositories/AnalyticsRepository.dart';
 import 'package:find_job_app/features/home/presentation/widgets/CompactCard.dart';
 import 'package:find_job_app/features/home/presentation/widgets/HomeSection.dart';
+import 'package:find_job_app/features/home/domain/services/ProfileRecommendations.dart';
 import 'package:find_job_app/features/orders/domain/entities/OrderEntity.dart';
 import 'package:find_job_app/features/orders/domain/repositories/OrdersRepository.dart';
 import 'package:find_job_app/features/orders/presentation/pages/OrderDetailsPage.dart';
@@ -19,7 +20,6 @@ import 'package:find_job_app/features/orders/presentation/widgets/OrderCard.dart
 import 'package:find_job_app/features/profile/domain/entities/ProfileEntity.dart';
 import 'package:find_job_app/features/profile/domain/repositories/ProfileRepository.dart';
 import 'package:find_job_app/features/vacancies/domain/entities/VacancyEntity.dart';
-import 'package:find_job_app/features/vacancies/domain/entities/VacancyFilters.dart';
 import 'package:find_job_app/features/vacancies/domain/repositories/VacanciesRepository.dart';
 import 'package:find_job_app/features/vacancies/presentation/pages/SkillVacanciesPage.dart';
 import 'package:find_job_app/features/vacancies/presentation/pages/VacancyDetailsPage.dart';
@@ -46,8 +46,8 @@ class _HomePageState extends State<HomePage> {
   final VacanciesRepository _vacancies = sl<VacanciesRepository>();
   final OrdersRepository _orders = sl<OrdersRepository>();
   final AnalyticsRepository _analytics = sl<AnalyticsRepository>();
+  late final _recommendations = ProfileRecommendations(_vacancies, _orders);
 
-  static const _picksCount = 10;
   static const _skillsCount = 15;
   static const _ordersCount = 3;
 
@@ -56,6 +56,7 @@ class _HomePageState extends State<HomePage> {
   late Future<List<Object>> _recent;
   late Future<Result<List<SkillDemandEntity>>> _skills;
   late Future<Result<List<OrderEntity>>> _freshOrders;
+  late Future<Result<List<OrderEntity>>?> _profileOrders;
 
   @override
   void initState() {
@@ -64,7 +65,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _load() {
-    _picks = _loadPicks();
+    final profile = _loadProfile();
+    _picks = _loadPicks(profile);
+    _profileOrders = _loadProfileOrders(profile);
     _recent = _loadRecent();
     _skills = _analytics.getTopSkills(_skillsCount);
     _freshOrders = _orders.getOrders(limit: _ordersCount);
@@ -72,69 +75,41 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _refresh() async {
     setState(_load);
-    await Future.wait([_picks, _recent, _skills, _freshOrders]);
+    await Future.wait([_picks, _recent, _skills, _freshOrders, _profileOrders]);
   }
 
-  /// With skills in the profile: vacancies for each of the first three skills
-  /// (the API only matches vacancies that have *all* given skills, so one
-  /// request per skill), merged and narrowed by grade and salary.
-  /// Without skills: a plain search by the desired salary and grade.
-  Future<Result<List<VacancyEntity>?>> _loadPicks() async {
-    final profileResult = await _profiles.getProfileByUser(
-      EnvConfig.currentUserId,
-    );
-    final profile = switch (profileResult) {
+  Future<ProfileEntity?> _loadProfile() async {
+    final result = await _profiles.getProfileByUser(EnvConfig.currentUserId);
+    return switch (result) {
       Success(:final data) => data,
       // No profile yet looks the same as an empty one.
       Failed() => null,
     };
+  }
+
+  Future<Result<List<VacancyEntity>?>> _loadPicks(
+    Future<ProfileEntity?> profileRequest,
+  ) async {
+    final profile = await profileRequest;
     if (profile == null || _isEmpty(profile)) return const Success(null);
+    return _recommendations.findVacancies(profile, includeSimilar: true);
+  }
 
-    if (profile.skills.isEmpty) {
-      return _vacancies.getVacancies(
-        filters: VacancyFilters(
-          salaryMin: profile.desiredSalary,
-          grade: profile.desiredGrade,
-        ),
-        limit: _picksCount,
-      );
-    }
-
-    final results = await Future.wait([
-      for (final skill in profile.skills.take(3))
-        _vacancies.getVacanciesBySkills([skill.id]),
-    ]);
-
-    final seen = <int>{};
-    final merged = <VacancyEntity>[];
-    for (final result in results) {
-      if (result case Failed(:final failure)) return Failed(failure);
-      for (final vacancy in (result as Success<List<VacancyEntity>>).data) {
-        if (seen.add(vacancy.id)) merged.add(vacancy);
-      }
-    }
-
-    final fitting = merged.where((v) => _fits(v, profile)).toList();
-    // Better to show something close than nothing at all.
-    final picks = fitting.isNotEmpty ? fitting : merged;
-    return Success(picks.take(_picksCount).toList());
+  Future<Result<List<OrderEntity>>?> _loadProfileOrders(
+    Future<ProfileEntity?> profileRequest,
+  ) async {
+    final profile = await profileRequest;
+    if (profile == null ||
+        profile.skills.isEmpty ||
+        profile.desiredSchedule == null)
+      return null;
+    return _recommendations.findOrders(profile, limit: _ordersCount);
   }
 
   static bool _isEmpty(ProfileEntity profile) =>
       profile.skills.isEmpty &&
       profile.desiredSalary == null &&
       profile.desiredGrade == null;
-
-  /// Unknown grade or salary doesn't rule a vacancy out.
-  static bool _fits(VacancyEntity vacancy, ProfileEntity profile) {
-    final grade = profile.desiredGrade;
-    final salary = profile.desiredSalary;
-    final gradeOk =
-        grade == null || vacancy.grade == null || vacancy.grade == grade;
-    final salaryOk =
-        salary == null || vacancy.salary == null || vacancy.salary! >= salary;
-    return gradeOk && salaryOk;
-  }
 
   /// History only has ids, so load every item. Ones that fail to load
   /// (e.g. removed from the site) are skipped.
@@ -271,6 +246,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             _buildPicks(),
+            _buildProfileOrders(),
             _buildRecent(),
             _buildSkills(),
             _buildFreshOrders(),
@@ -420,22 +396,35 @@ class _HomePageState extends State<HomePage> {
           success: (orders) => HomeSection(
             title: title,
             action: showAll,
-            child: Column(
-              children: [
-                for (final order in orders)
-                  OrderCard(
-                    order: order,
-                    onTap: () => _openOrder(order),
-                    onDetails: () => _openOrder(order),
-                  ),
-              ],
-            ),
+            child: _orderCards(orders),
           ),
           failure: (_) => const HomeSection.error(title: title),
         );
       },
     );
   }
+
+  Widget _buildProfileOrders() => FutureBuilder<Result<List<OrderEntity>>?>(
+    future: _profileOrders,
+    builder: (context, snapshot) => switch (snapshot.data) {
+      Success(:final data) when data.isNotEmpty => HomeSection(
+        title: 'Заказы по навыкам',
+        child: _orderCards(data),
+      ),
+      _ => const SizedBox.shrink(),
+    },
+  );
+
+  Widget _orderCards(List<OrderEntity> orders) => Column(
+    children: [
+      for (final order in orders)
+        OrderCard(
+          order: order,
+          onTap: () => _openOrder(order),
+          onDetails: () => _openOrder(order),
+        ),
+    ],
+  );
 
   Widget _vacancyCard(VacancyEntity vacancy) => CompactCard(
     author: vacancy.company.name,
@@ -543,6 +532,8 @@ class _BrowseTile extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
+  static const _textOffset = Offset(0, 8);
+
   @override
   Widget build(BuildContext context) => Material(
     color: AppColors.card,
@@ -563,13 +554,19 @@ class _BrowseTile extends StatelessWidget {
         ),
         child: Icon(icon, color: AppColors.primary),
       ),
-      title: Text(
-        title,
-        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
+      title: Transform.translate(
+        offset: _textOffset,
+        child: Text(
+          title,
+          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
+        ),
       ),
-      subtitle: Text(
-        description,
-        style: TextStyle(fontSize: 13, color: AppColors.muted),
+      subtitle: Transform.translate(
+        offset: _textOffset,
+        child: Text(
+          description,
+          style: TextStyle(fontSize: 13, color: AppColors.muted),
+        ),
       ),
       trailing: CircleAvatar(
         radius: 15,

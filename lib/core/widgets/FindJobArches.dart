@@ -8,40 +8,57 @@ class FindJobArches extends StatelessWidget {
     this.progress,
     this.showSwipeArrow = false,
     this.showDots = true,
-  });
+    this.archCount = 6,
+    this.color,
+  }) : assert(archCount >= 2);
 
   final Animation<double>? progress;
   final bool showSwipeArrow;
   final bool showDots;
+  final int archCount;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _ArchesPainter(progress, showSwipeArrow, showDots),
+    painter: _ArchesPainter(
+      progress,
+      showSwipeArrow,
+      showDots,
+      archCount,
+      color,
+    ),
     child: const SizedBox.expand(),
   );
 }
 
 class _ArchesPainter extends CustomPainter {
-  _ArchesPainter(this.progress, this.showSwipeArrow, this.showDots)
-    : super(repaint: progress);
+  _ArchesPainter(
+    this.progress,
+    this.showSwipeArrow,
+    this.showDots,
+    this.archCount,
+    this.color,
+  ) : super(repaint: progress);
 
   final Animation<double>? progress;
   final bool showSwipeArrow;
   final bool showDots;
+  final int archCount;
+  final Color? color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final radius = math.min(size.width * .43, size.height * .52);
     final center = Offset(size.width / 2, radius + size.height * .08);
     final paint = Paint()
-      ..color = AppColors.primary.withValues(alpha: .48)
+      ..color = color ?? AppColors.primary.withValues(alpha: .48)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2
       ..strokeCap = StrokeCap.round;
     final phase = (1 - math.cos(2 * math.pi * (progress?.value ?? .27))) / 2;
 
-    for (var index = 0; index < 6; index++) {
-      final r = radius * (1 - index * .145);
+    for (var index = 0; index < archCount; index++) {
+      final r = radius * (1 - .725 * index / (archCount - 1));
       final path = Path()
         ..moveTo(center.dx - r, size.height * .96)
         ..lineTo(center.dx - r, center.dy)
@@ -95,5 +112,7 @@ class _ArchesPainter extends CustomPainter {
   bool shouldRepaint(_ArchesPainter oldDelegate) =>
       progress != oldDelegate.progress ||
       showSwipeArrow != oldDelegate.showSwipeArrow ||
-      showDots != oldDelegate.showDots;
+      showDots != oldDelegate.showDots ||
+      archCount != oldDelegate.archCount ||
+      color != oldDelegate.color;
 }

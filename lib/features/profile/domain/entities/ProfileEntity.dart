@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:find_job_app/features/profile/domain/entities/WorkPreferences.dart';
 import 'package:find_job_app/features/vacancies/domain/entities/SkillEntity.dart';
 
 /// Matches `ProfileOutSchema`: what the job seeker is looking for.
@@ -9,6 +10,7 @@ class ProfileEntity extends Equatable {
   final String? name;
   final int? desiredSalary;
   final String? desiredFormat;
+  final WorkSchedule? desiredSchedule;
   final int? desiredGrade; // 0..4, same scale as vacancies
   final List<SkillEntity> skills;
 
@@ -19,11 +21,21 @@ class ProfileEntity extends Equatable {
     required this.name,
     required this.desiredSalary,
     required this.desiredFormat,
+    this.desiredSchedule,
     required this.desiredGrade,
     required this.skills,
   });
 
   @override
-  List<Object?> get props =>
-      [id, userId, username, name, desiredSalary, desiredFormat, desiredGrade, skills];
+  List<Object?> get props => [
+    id,
+    userId,
+    username,
+    name,
+    desiredSalary,
+    desiredFormat,
+    desiredSchedule,
+    desiredGrade,
+    skills,
+  ];
 }

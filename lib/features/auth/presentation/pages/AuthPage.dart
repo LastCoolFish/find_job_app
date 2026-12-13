@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 import 'package:find_job_app/app/AuthNavigation.dart';
@@ -9,6 +11,10 @@ import 'package:find_job_app/features/auth/data/datasources/AuthRemoteDataSource
 import 'package:find_job_app/core/theme/AppColors.dart';
 import 'package:find_job_app/core/widgets/FindJobArches.dart';
 import 'package:find_job_app/core/widgets/FindJobBrand.dart';
+import 'package:find_job_app/features/auth/presentation/pages/ConfirmRegistrationEmailPage.dart';
+import 'package:find_job_app/features/auth/presentation/widgets/AuthFormScaffold.dart';
+import 'package:find_job_app/features/auth/presentation/widgets/RegistrationFormScaffold.dart';
+import 'package:find_job_app/features/profile/presentation/pages/ProfileOnboardingPage.dart';
 
 class AuthPage extends StatefulWidget {
   const AuthPage({super.key, this.onComplete});
@@ -226,9 +232,12 @@ class _AccountForm extends StatefulWidget {
 }
 
 class _AccountFormState extends State<_AccountForm> {
+  static const _createdButLoginFailed =
+      'Аккаунт создан, но войти не удалось. Попробуйте войти вручную.';
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _emailCodes = <String, RegistrationEmailCode>{};
   bool _hidePassword = true;
   bool _submitting = false;
 
@@ -239,29 +248,76 @@ class _AccountFormState extends State<_AccountForm> {
     super.dispose();
   }
 
+  Future<bool> _confirmRegistration(String email, String password) async {
+    final remote = AuthRemoteDataSource(sl<ApiClient>());
+    Future<RegistrationEmailCode> requestCode() async {
+      final code = await remote.requestRegistrationCode(email);
+      _emailCodes[email] = code;
+      return code;
+    }
+
+    final previous = _emailCodes[email];
+    final now = DateTime.now();
+    final challenge =
+        previous != null &&
+            (previous.expiresAt.isAfter(now) ||
+                previous.resendAfter.isAfter(now))
+        ? previous
+        : await requestCode();
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return false;
+    final confirmed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ConfirmRegistrationEmailPage(
+          email: email,
+          initialCode: challenge,
+          onResend: requestCode,
+          onConfirm: (id, code) => remote.register(
+            email: email,
+            password: password,
+            verificationId: id,
+            code: code,
+          ),
+        ),
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> _submit() async {
     if (_submitting ||
         ModalRoute.of(context)?.isCurrent != true ||
         !_form.currentState!.validate()) {
       return;
     }
-    final email = _email.text.trim();
+    final email = widget.register
+        ? _email.text.trim().toLowerCase()
+        : _email.text.trim();
+    final password = _password.text;
+    if (widget.register) FocusScope.of(context).unfocus();
     setState(() => _submitting = true);
     var registered = false;
     try {
       if (widget.register) {
-        await AuthRemoteDataSource(sl<ApiClient>())
-            .register(email: email, password: _password.text);
-        registered = true;
+        registered = await _confirmRegistration(email, password);
+        if (!registered || !mounted) return;
       }
-      await sl<AuthRepository>().login(email, _password.text);
+      await sl<AuthRepository>().login(email, password);
       final response = await sl<ApiClient>().dio.get<Map<String, dynamic>>(
         '/auth/me',
         options: Options(extra: {'requiresAuth': true}),
       );
       EnvConfig.currentUserId = response.data!['id'] as int;
       resetLoginRedirect();
-      if (!mounted) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (registered) {
+        final userId = EnvConfig.currentUserId;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => ProfileOnboardingPage(userId: userId),
+          ),
+        );
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      }
       final complete = widget.onComplete;
       if (complete == null) {
         Navigator.of(context).pop(email);
@@ -269,26 +325,35 @@ class _AccountFormState extends State<_AccountForm> {
         complete(email);
       }
     } on DioException catch (error) {
-      if (!mounted) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final message = registered
-          ? 'Аккаунт создан, но войти не удалось. Попробуйте войти вручную.'
-          : widget.register && error.response?.statusCode == 409
-          ? 'Пользователь с такой почтой уже существует.'
-          : !widget.register && error.response?.statusCode == 401
-          ? 'Неверная почта или пароль.'
-          : error.response?.statusCode == 403
-          ? 'Аккаунт заблокирован.'
-          : 'Не удалось выполнить запрос. Проверьте данные и соединение.';
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          ? _createdButLoginFailed
+          : switch ((widget.register, error.response?.statusCode)) {
+              (true, 409) => 'Пользователь с такой почтой уже существует.',
+              (true, 429) =>
+                'Код недавно отправили. Попробуй запросить его позже.',
+              (true, 422) => 'Проверь адрес электронной почты.',
+              (true, 503) => 'Не удалось отправить код. Попробуй ещё раз.',
+              (false, 401) => 'Неверная почта или пароль.',
+              (_, 403) => 'Аккаунт заблокирован.',
+              _ =>
+                'Не удалось выполнить запрос. Проверьте данные и соединение.',
+            };
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
       if (registered) Navigator.of(context).pop();
     } catch (_) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Не удалось сохранить сессию. Попробуйте ещё раз.'),
-          ),
-        );
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final message = registered
+          ? _createdButLoginFailed
+          : widget.register
+          ? 'Не удалось отправить код. Попробуй ещё раз.'
+          : 'Не удалось сохранить сессию. Попробуйте ещё раз.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+      if (registered) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -297,155 +362,145 @@ class _AccountFormState extends State<_AccountForm> {
   @override
   Widget build(BuildContext context) {
     final register = widget.register;
-    return Scaffold(
-      backgroundColor: AppColors.secondary,
-      appBar: AppBar(backgroundColor: AppColors.secondary),
-      body: SafeArea(
-        top: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: ListView(
-              padding: const EdgeInsets.only(top: 12),
-              children: [
-                if (!register)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
-                    child: Text.rich(
-                      const TextSpan(
-                        text: 'С возвращением',
-                        children: [
-                          TextSpan(
-                            text: '!',
-                            style: TextStyle(
-                              color: Color(0xFF58547B),
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                        ],
-                      ),
-                      style: findJobHeadline(context, 38),
-                    ),
+    const registrationFieldPadding = EdgeInsets.symmetric(
+      horizontal: 17,
+      vertical: 17,
+    );
+    final form = Form(
+      key: _form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            register ? 'Регистрация' : 'Вход в аккаунт',
+            style: register
+                ? findJobHeadline(context, 42)
+                : Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w600,
                   ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: SizedBox(
-                    width: 90,
-                    height: 44,
-                    child: const FindJobArches(showDots: false),
-                  ),
-                ),
-                Material(
-                  color: AppColors.card,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(28),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 25, 24, 34),
-                    child: Form(
-                      key: _form,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            register ? 'Регистрация' : 'Вход в аккаунт',
-                            style: register
-                                ? findJobHeadline(context, 40)
-                                : Theme.of(context).textTheme.titleLarge
-                                      ?.copyWith(
-                                        fontSize: 27,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                          ),
-                          if (register) ...[
-                            const SizedBox(height: 12),
-                            const Text('Введи почту и придумай пароль'),
-                          ],
-                          const SizedBox(height: 28),
-                          TextFormField(
-                            controller: _email,
-                            keyboardType: TextInputType.emailAddress,
-                            textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'Электронная почта',
-                              floatingLabelBehavior:
-                                  FloatingLabelBehavior.always,
-                              hintText: 'name@example.com',
-                            ),
-                            validator: (value) {
-                              final email = value?.trim() ?? '';
-                              if (email.isEmpty) {
-                                return 'Введи электронную почту';
-                              }
-                              if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                                  .hasMatch(email)) {
-                                return 'Проверь адрес электронной почты';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 18),
-                          TextFormField(
-                            controller: _password,
-                            obscureText: _hidePassword,
-                            textInputAction: TextInputAction.done,
-                            onFieldSubmitted: (_) => _submit(),
-                            validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
-                                return 'Введи пароль';
-                              }
-                              if (register && value.length < 8) {
-                                return 'Минимум 8 символов';
-                              }
-                              return null;
-                            },
-                            decoration: InputDecoration(
-                              labelText: 'Пароль',
-                              floatingLabelBehavior:
-                                  FloatingLabelBehavior.always,
-                              hintText: register
-                                  ? 'Придумай пароль'
-                                  : 'Введи пароль',
-                              suffixIcon: IconButton(
-                                tooltip: _hidePassword
-                                    ? 'Показать пароль'
-                                    : 'Скрыть пароль',
-                                onPressed: () => setState(
-                                  () => _hidePassword = !_hidePassword,
-                                ),
-                                icon: Icon(
-                                  _hidePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          FilledButton.icon(
-                            onPressed: _submitting ? null : _submit,
-                            iconAlignment: IconAlignment.end,
-                            icon: const Icon(Icons.arrow_forward_rounded),
-                            label: Text(
-                              _submitting
-                                  ? (register
-                                        ? 'Создаём аккаунт...'
-                                        : 'Входим...')
-                                  : register
-                                  ? 'Создать аккаунт'
-                                  : 'Войти',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+          ),
+          if (register) ...[
+            const SizedBox(height: 26),
+            Text(
+              'Введите почту и придумайте пароль',
+              style: registrationDescriptionStyle.copyWith(
+                color: AppColors.muted,
+              ),
+            ),
+          ],
+          SizedBox(height: register ? 50 : 28),
+          _accountField(
+            'Электронная почта',
+            TextFormField(
+              controller: _email,
+              style: register ? registrationDescriptionStyle : null,
+              readOnly: register && _submitting,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: register ? null : 'Электронная почта',
+                contentPadding: register ? registrationFieldPadding : null,
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                hintText: 'name@example.com',
+              ),
+              validator: (value) {
+                final email = value?.trim() ?? '';
+                if (email.isEmpty) {
+                  return 'Введи электронную почту';
+                }
+                if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+                  return 'Проверь адрес электронной почты';
+                }
+                return null;
+              },
             ),
           ),
-        ),
+          SizedBox(height: register ? 26 : 18),
+          _accountField(
+            'Пароль',
+            TextFormField(
+              controller: _password,
+              style: register ? registrationDescriptionStyle : null,
+              readOnly: register && _submitting,
+              obscureText: _hidePassword,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _submit(),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Введи пароль';
+                }
+                if (register && value.length < 8) {
+                  return 'Минимум 8 символов';
+                }
+                if (register && utf8.encode(value).length > 72) {
+                  return 'Слишком длинный пароль';
+                }
+                return null;
+              },
+              decoration: InputDecoration(
+                labelText: register ? null : 'Пароль',
+                contentPadding: register ? registrationFieldPadding : null,
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                hintText: register ? 'Придумай пароль' : 'Введи пароль',
+                suffixIconConstraints: register
+                    ? const BoxConstraints(minWidth: 64, minHeight: 48)
+                    : null,
+                suffixIcon: IconButton(
+                  color: register ? AppColors.primary : null,
+                  tooltip: _hidePassword ? 'Показать пароль' : 'Скрыть пароль',
+                  onPressed: () =>
+                      setState(() => _hidePassword = !_hidePassword),
+                  icon: Icon(
+                    _hidePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(height: register ? 53 : 24),
+          if (register)
+            RegistrationActionButton(
+              onPressed: _submitting ? null : _submit,
+              label: _submitting ? 'Отправляем код...' : 'Получить код',
+            )
+          else
+            FilledButton.icon(
+              onPressed: _submitting ? null : _submit,
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.arrow_forward_rounded),
+              label: Text(_submitting ? 'Входим...' : 'Войти'),
+            ),
+        ],
       ),
     );
+    if (register) return RegistrationFormScaffold(child: form);
+    return AuthFormScaffold(
+      precedingContent: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
+        child: Text.rich(
+          const TextSpan(
+            text: 'С возвращением',
+            children: [
+              TextSpan(
+                text: '!',
+                style: TextStyle(
+                  color: Color(0xFF58547B),
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ],
+          ),
+          style: findJobHeadline(context, 38),
+        ),
+      ),
+      child: form,
+    );
   }
+
+  Widget _accountField(String label, Widget field) => widget.register
+      ? RegistrationField(label: label, labelSpacing: 10, child: field)
+      : field;
 }

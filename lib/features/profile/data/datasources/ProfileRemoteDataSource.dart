@@ -33,6 +33,15 @@ class ProfileRemoteDataSourceImpl implements ProfileRemoteDataSource {
     int profileId,
     ProfileUpdate update,
   ) async {
+    final format = ProfileModel.encodeDesiredFormat(
+      update.desiredFormat,
+      update.desiredSchedule,
+    );
+    if (format != null && format.runes.length > 75) {
+      throw const ServerException(
+        'Чтобы сохранить график, выберите один из стандартных форматов работы.',
+      );
+    }
     try {
       final response = await apiClient.dio.put<Map<String, dynamic>>(
         '/profiles/$profileId',
@@ -40,7 +49,7 @@ class ProfileRemoteDataSourceImpl implements ProfileRemoteDataSource {
           'username': update.username,
           'name': update.name,
           'desired_salary': update.desiredSalary,
-          'desired_format': update.desiredFormat,
+          'desired_format': format,
           'desired_grade': update.desiredGrade,
         },
         options: Options(extra: {'requiresAuth': true}),
